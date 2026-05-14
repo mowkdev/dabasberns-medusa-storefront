@@ -30,7 +30,7 @@ export function SignInForm() {
   const onSubmit = async (values: SignInValues) => {
     const result = await submit(values);
     if (!result.ok && result.field) {
-      form.setError(result.field, { message: result.error });
+      form.setError(result.field as "email" | "password", { message: result.error });
     }
   };
 

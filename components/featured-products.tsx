@@ -3,12 +3,17 @@
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { HttpTypes } from "@medusajs/types";
 
-import { featuredProducts } from "@/config/products";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { getCheapestProductPrice } from "@/lib/prices";
 
-export function FeaturedProducts() {
+export function FeaturedProducts({
+  products,
+}: {
+  products: HttpTypes.StoreProduct[];
+}) {
   const trackRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const [idx, setIdx] = useState(0);
@@ -42,6 +47,8 @@ export function FeaturedProducts() {
 
   const prev = () => setIdx((i) => Math.max(0, i - 1));
   const next = () => setIdx((i) => Math.min(maxIdx, i + 1));
+
+  if (!products.length) return null;
 
   return (
     <section
@@ -96,58 +103,76 @@ export function FeaturedProducts() {
             transitionTimingFunction: "cubic-bezier(0.22, 0.9, 0.28, 1)",
           }}
         >
-          {featuredProducts.map((p) => (
-            <Link
-              key={p.id}
-              href={`/products/${p.handle}`}
-              className="group no-underline text-inherit flex flex-col gap-3.5 cursor-pointer shrink-0 basis-[78%] min-w-[260px] sm:basis-[calc((100%-28px)/2)] lg:basis-[calc((100%-28px*2)/3)] xl:basis-[calc((100%-28px*3)/4)]"
-            >
-              <div
-                className="relative aspect-[3/4] rounded-md overflow-hidden flex items-center justify-center transition-transform duration-300 ease-out group-hover:-translate-y-1"
-                style={{
-                  background: "var(--paper-2)",
-                }}
+          {products.map((p) => {
+            const price = getCheapestProductPrice(p);
+            const tag = (p.metadata as Record<string, string> | null)?.tag;
+            const tagVariant = (p.metadata as Record<string, string> | null)
+              ?.tag_variant;
+
+            return (
+              <Link
+                key={p.id}
+                href={`/products/${p.handle}`}
+                className="group no-underline text-inherit flex flex-col gap-3.5 cursor-pointer shrink-0 basis-[78%] min-w-[260px] sm:basis-[calc((100%-28px)/2)] lg:basis-[calc((100%-28px*2)/3)] xl:basis-[calc((100%-28px*3)/4)]"
               >
                 <div
-                  className="absolute inset-0"
-                  style={{
-                    background: `repeating-linear-gradient(135deg, color-mix(in srgb, var(--ink) 4%, transparent) 0 8px, transparent 8px 16px), linear-gradient(to bottom, var(--paper-2), var(--paper-3))`,
-                  }}
-                />
-                {p.tag && (
-                  <span
-                    className={cn(
-                      "absolute top-3.5 left-3.5 text-[10px] tracking-[0.18em] uppercase py-1.5 px-2.5 rounded-full",
-                      p.tag.variant === "accent"
-                        ? "bg-accent text-paper"
-                        : "bg-ink text-paper"
-                    )}
-                  >
-                    {p.tag.label}
-                  </span>
-                )}
-                <span
-                  className="absolute bottom-3.5 left-3.5 text-[11px] tracking-[0.08em] uppercase font-mono"
-                  style={{
-                    color: "color-mix(in srgb, var(--ink) 55%, transparent)",
-                  }}
+                  className="relative aspect-[3/4] rounded-md overflow-hidden flex items-center justify-center transition-transform duration-300 ease-out group-hover:-translate-y-1"
+                  style={{ background: "var(--paper-2)" }}
                 >
-                  {p.code}
+                  {p.thumbnail ? (
+                    <img
+                      src={p.thumbnail}
+                      alt={p.title}
+                      className="absolute inset-0 w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div
+                      className="absolute inset-0"
+                      style={{
+                        background: `repeating-linear-gradient(135deg, color-mix(in srgb, var(--ink) 4%, transparent) 0 8px, transparent 8px 16px), linear-gradient(to bottom, var(--paper-2), var(--paper-3))`,
+                      }}
+                    />
+                  )}
+                  {tag && (
+                    <span
+                      className={cn(
+                        "absolute top-3.5 left-3.5 text-[10px] tracking-[0.18em] uppercase py-1.5 px-2.5 rounded-full z-10",
+                        tagVariant === "accent"
+                          ? "bg-accent text-paper"
+                          : "bg-ink text-paper"
+                      )}
+                    >
+                      {tag}
+                    </span>
+                  )}
+                  <span
+                    className="absolute bottom-3.5 left-3.5 text-[11px] tracking-[0.08em] uppercase font-mono z-10"
+                    style={{
+                      color: p.thumbnail
+                        ? "rgba(255,255,255,0.8)"
+                        : "color-mix(in srgb, var(--ink) 55%, transparent)",
+                    }}
+                  >
+                    {(p.subtitle ?? p.title ?? "").toUpperCase()}
+                  </span>
+                </div>
+                <div className="flex justify-between items-baseline gap-3">
+                  <span className="font-display font-normal text-[18px] tracking-[0.04em] uppercase">
+                    {p.title}
+                  </span>
+                  <span className="text-[15px] font-medium tabular-nums">
+                    {price?.formatted ?? ""}
+                  </span>
+                </div>
+                <span className="-mt-1.5 text-[12px] tracking-[0.14em] uppercase text-ink-soft">
+                  {p.collection?.title ??
+                    p.type?.value ??
+                    p.categories?.[0]?.name ??
+                    ""}
                 </span>
-              </div>
-              <div className="flex justify-between items-baseline gap-3">
-                <span className="font-display font-normal text-[18px] tracking-[0.04em] uppercase">
-                  {p.name}
-                </span>
-                <span className="text-[15px] font-medium tabular-nums">
-                  {p.price}
-                </span>
-              </div>
-              <span className="-mt-1.5 text-[12px] tracking-[0.14em] uppercase text-ink-soft">
-                {p.category}
-              </span>
-            </Link>
-          ))}
+              </Link>
+            );
+          })}
         </div>
       </div>
     </section>

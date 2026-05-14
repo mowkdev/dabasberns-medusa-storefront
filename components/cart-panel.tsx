@@ -11,6 +11,8 @@ import {
 } from "react";
 
 import { cn } from "@/lib/utils";
+import { useCart } from "@/components/cart-provider";
+import { formatPrice } from "@/lib/prices";
 
 type CartUiContextValue = {
   isOpen: boolean;
@@ -57,27 +59,19 @@ export function useCartUi(): CartUiContextValue {
   return ctx;
 }
 
-const CART_ITEMS = [
-  {
-    sku: "SAU·04",
-    handle: "saulrieta-spinings",
-    name: "Saulrieta Spinings",
-    price: "€189",
-    meta: "9' · 5wt · Cedar · Walnut seat",
-    qty: 1,
-  },
-  {
-    sku: "VAK·5F",
-    handle: "vakara-aukla",
-    name: "Vakara Aukla",
-    price: "€28",
-    meta: "Fly line · WF5F · 30m",
-    qty: 1,
-  },
-];
-
 function CartPanel() {
   const { isOpen, close } = useCartUi();
+  const {
+    cart,
+    loading,
+    itemCount,
+    subtotal,
+    currencyCode,
+    updateItem,
+    removeItem,
+  } = useCart();
+
+  const items = cart?.items ?? [];
 
   return (
     <>
@@ -95,7 +89,7 @@ function CartPanel() {
           <h2>
             Your bench{" "}
             <span className="cnt">
-              {CART_ITEMS.length} {CART_ITEMS.length === 1 ? "item" : "items"}
+              {itemCount} {itemCount === 1 ? "item" : "items"}
             </span>
           </h2>
           <button
@@ -109,50 +103,105 @@ function CartPanel() {
         </div>
 
         <div className="cart-items">
-          {CART_ITEMS.map((item) => (
-            <div key={item.sku} className="cart-item">
-              <Link
-                href={`/products/${item.handle}`}
-                onClick={close}
-                className="thumb"
-                aria-label={item.name}
-              >
-                <div className="ph" />
-                <span className="lbl">{item.sku}</span>
-              </Link>
-              <div className="info">
-                <div className="row">
-                  <Link
-                    href={`/products/${item.handle}`}
-                    onClick={close}
-                    className="name"
-                    style={{
-                      textDecoration: "none",
-                      color: "inherit",
-                    }}
-                  >
-                    {item.name}
-                  </Link>
-                  <span className="price">{item.price}</span>
-                </div>
-                <div className="meta">{item.meta}</div>
-                <div className="row">
-                  <div className="qty-mini">
-                    <button type="button" aria-label="Decrease">
-                      −
-                    </button>
-                    <span className="v">{item.qty}</span>
-                    <button type="button" aria-label="Increase">
-                      +
+          {loading && (
+            <div
+              style={{ padding: "2rem", textAlign: "center", opacity: 0.5 }}
+            >
+              Loading…
+            </div>
+          )}
+          {!loading && items.length === 0 && (
+            <div
+              style={{ padding: "2rem", textAlign: "center", opacity: 0.5 }}
+            >
+              Your bench is empty
+            </div>
+          )}
+          {items.map((item) => {
+            const handle = item.product_handle ?? "#";
+            const title = item.product_title ?? item.title ?? "Product";
+            const unitPriceFormatted = formatPrice(
+              item.unit_price ?? 0,
+              currencyCode
+            );
+
+            return (
+              <div key={item.id} className="cart-item">
+                <Link
+                  href={`/products/${handle}`}
+                  onClick={close}
+                  className="thumb"
+                  aria-label={title}
+                >
+                  {item.thumbnail ? (
+                    <img
+                      src={item.thumbnail}
+                      alt={title}
+                      style={{
+                        width: "100%",
+                        height: "100%",
+                        objectFit: "cover",
+                      }}
+                    />
+                  ) : (
+                    <div className="ph" />
+                  )}
+                  <span className="lbl">{item.variant_sku ?? ""}</span>
+                </Link>
+                <div className="info">
+                  <div className="row">
+                    <Link
+                      href={`/products/${handle}`}
+                      onClick={close}
+                      className="name"
+                      style={{ textDecoration: "none", color: "inherit" }}
+                    >
+                      {title}
+                    </Link>
+                    <span className="price">{unitPriceFormatted}</span>
+                  </div>
+                  {item.variant_title &&
+                    item.variant_title !== "Default" && (
+                      <div className="meta">{item.variant_title}</div>
+                    )}
+                  <div className="row">
+                    <div className="qty-mini">
+                      <button
+                        type="button"
+                        aria-label="Decrease"
+                        onClick={() => {
+                          if (item.quantity <= 1) {
+                            removeItem(item.id);
+                          } else {
+                            updateItem(item.id, item.quantity - 1);
+                          }
+                        }}
+                      >
+                        −
+                      </button>
+                      <span className="v">{item.quantity}</span>
+                      <button
+                        type="button"
+                        aria-label="Increase"
+                        onClick={() =>
+                          updateItem(item.id, item.quantity + 1)
+                        }
+                      >
+                        +
+                      </button>
+                    </div>
+                    <button
+                      className="rm"
+                      type="button"
+                      onClick={() => removeItem(item.id)}
+                    >
+                      Remove
                     </button>
                   </div>
-                  <button className="rm" type="button">
-                    Remove
-                  </button>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         <div className="cart-totals">
@@ -162,16 +211,23 @@ function CartPanel() {
           </div>
           <div className="row subtotal">
             <span className="k">Subtotal</span>
-            <span className="v">€217</span>
+            <span className="v">{subtotal}</span>
           </div>
           <p className="ship-note">
-            Ships Tuesday May 19 from Kuldīga, Latvia. Tracked, signed for.
+            Ships Tuesday from Kuldīga, Latvia. Tracked, signed for.
           </p>
           <button className="checkout" type="button">
             <span>Go to checkout</span>
             <span>→</span>
           </button>
-          <a className="cont" href="#" onClick={(e) => { e.preventDefault(); close(); }}>
+          <a
+            className="cont"
+            href="#"
+            onClick={(e) => {
+              e.preventDefault();
+              close();
+            }}
+          >
             Continue browsing
           </a>
         </div>

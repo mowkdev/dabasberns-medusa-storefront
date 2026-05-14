@@ -1,179 +1,185 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
+import { HttpTypes } from "@medusajs/types";
 
 import { cn } from "@/lib/utils";
+import { useCart } from "@/components/cart-provider";
+import { useCartUi } from "@/components/cart-panel";
+import { getVariantPrice, formatPrice } from "@/lib/prices";
 
-type LengthOption = { label: string; dim?: boolean };
-type SwatchOption = { value: string; name: string; color: string };
-type SeatOption = { label: string; dim?: boolean };
-type ThumbView = { key: string; label: string };
+export function ProductDetail({
+  product,
+}: {
+  product: HttpTypes.StoreProduct;
+}) {
+  const { addItem, adding } = useCart();
+  const { open: openCart } = useCartUi();
 
-export type ProductDetailProps = {
-  eyebrow: string;
-  title: { line1: string; line2?: string };
-  sku: string;
-  price: number;
-  priceLabel: string;
-  shipNote: string;
-  lede: React.ReactNode;
-  options: {
-    length: { current: string; values: LengthOption[] };
-    wrap: { current: string; values: SwatchOption[] };
-    seat: { current: string; values: SeatOption[] };
-  };
-  benchNote: string;
-  galleryLabel: string;
-  galleryCorner: string;
-  thumbs: ThumbView[];
-};
+  const options = product.options ?? [];
+  const variants = product.variants ?? [];
+  const images = product.images ?? [];
 
-export function ProductDetail(props: ProductDetailProps) {
-  const {
-    eyebrow,
-    title,
-    sku,
-    price,
-    priceLabel,
-    shipNote,
-    lede,
-    options,
-    benchNote,
-    galleryLabel,
-    galleryCorner,
-    thumbs,
-  } = props;
+  const [selectedOptions, setSelectedOptions] = useState<
+    Record<string, string>
+  >(() => {
+    const initial: Record<string, string> = {};
+    for (const opt of options) {
+      if (opt.values?.[0]) {
+        initial[opt.id] = opt.values[0].value;
+      }
+    }
+    return initial;
+  });
 
-  const [activeThumb, setActiveThumb] = useState(thumbs[0]?.key ?? "");
-  const [length, setLength] = useState(options.length.current);
-  const [wrap, setWrap] = useState(options.wrap.current);
-  const [seat, setSeat] = useState(options.seat.current);
   const [qty, setQty] = useState(1);
+  const [activeImageIdx, setActiveImageIdx] = useState(0);
 
-  const activeThumbObj = thumbs.find((t) => t.key === activeThumb) ?? thumbs[0];
-  const wrapName =
-    options.wrap.values.find((v) => v.value === wrap)?.name ?? wrap;
+  const selectedVariant = useMemo(() => {
+    if (variants.length === 1) return variants[0];
 
-  const heroLabel = `${galleryLabel} · ${(activeThumbObj?.label ?? "FULL").toUpperCase()} VIEW`;
+    return (
+      variants.find((v) =>
+        (v.options ?? []).every(
+          (vo: HttpTypes.StoreProductOptionValue) =>
+            selectedOptions[vo.option_id!] === vo.value
+        )
+      ) ?? variants[0]
+    );
+  }, [variants, selectedOptions]);
+
+  const variantPrice = selectedVariant
+    ? getVariantPrice(selectedVariant)
+    : null;
+
+  const titleParts = (product.title ?? "").split(" ");
+  const titleLine1 = titleParts[0] ?? "";
+  const titleLine2 = titleParts.slice(1).join(" ") || undefined;
+
+  const activeImageUrl =
+    images[activeImageIdx]?.url ?? product.thumbnail ?? null;
+
+  async function handleAddToCart() {
+    if (!selectedVariant) return;
+    await addItem(selectedVariant.id, qty);
+    openCart();
+  }
+
+  const totalFormatted = variantPrice
+    ? formatPrice(
+        variantPrice.calculated_amount * qty,
+        variantPrice.currency_code
+      )
+    : "";
+
+  const metaRecord = product.metadata as Record<string, any> | null;
 
   return (
     <div className="pdp-main">
       {/* GALLERY */}
       <div className="gallery">
         <div className="hero-img">
-          <div className="ph" />
-          <span className="corner">{galleryCorner}</span>
-          <span className="ph-label">{heroLabel}</span>
+          {activeImageUrl ? (
+            <img
+              src={activeImageUrl}
+              alt={product.title}
+              style={{ width: "100%", height: "100%", objectFit: "cover" }}
+            />
+          ) : (
+            <div className="ph" />
+          )}
+          <span className="corner">{metaRecord?.gallery_corner ?? ""}</span>
+          <span className="ph-label">
+            {(product.title ?? "").toUpperCase()}
+          </span>
         </div>
-        <div className="thumbs">
-          {thumbs.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              className={cn("thumb", activeThumb === t.key && "on")}
-              aria-label={t.label}
-              onClick={() => setActiveThumb(t.key)}
-            >
-              <span className="ph" />
-              <span className="lbl">{t.label}</span>
-            </button>
-          ))}
-        </div>
+        {images.length > 1 && (
+          <div className="thumbs">
+            {images.map((img, i) => (
+              <button
+                key={img.id ?? i}
+                type="button"
+                className={cn("thumb", activeImageIdx === i && "on")}
+                aria-label={`View ${i + 1}`}
+                onClick={() => setActiveImageIdx(i)}
+              >
+                <img
+                  src={img.url}
+                  alt={`${product.title} view ${i + 1}`}
+                  style={{
+                    width: "100%",
+                    height: "100%",
+                    objectFit: "cover",
+                  }}
+                />
+                <span className="lbl">
+                  {i === 0 ? "Full" : `View ${i + 1}`}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* DETAIL */}
       <div className="detail">
-        <span className="eyebrow">{eyebrow}</span>
+        <span className="eyebrow">
+          {(product.subtitle ?? product.collection?.title ?? "").toUpperCase()}
+        </span>
         <h1>
-          {title.line1}
-          {title.line2 && (
+          {titleLine1}
+          {titleLine2 && (
             <>
               <br />
-              {title.line2}
+              {titleLine2}
             </>
           )}
         </h1>
-        <span className="sku">{sku}</span>
+        <span className="sku">
+          SKU · {selectedVariant?.sku ?? product.id}
+        </span>
 
         <div className="price-row">
-          <span className="price">{priceLabel}</span>
+          <span className="price">{variantPrice?.formatted ?? ""}</span>
           <span className="ship">
             <span className="dot" />
-            {shipNote}
+            {metaRecord?.ship_note ?? "Check availability"}
           </span>
         </div>
 
-        <p className="lede">{lede}</p>
+        {product.description && (
+          <p className="lede">{product.description}</p>
+        )}
 
-        {/* LENGTH × WEIGHT */}
-        <div className="opt">
-          <div className="head">
-            <span className="lbl">Length × Weight</span>
-            <span className="val">{length}</span>
+        {/* Product options */}
+        {options.map((opt) => (
+          <div className="opt" key={opt.id}>
+            <div className="head">
+              <span className="lbl">{opt.title}</span>
+              <span className="val">{selectedOptions[opt.id] ?? ""}</span>
+            </div>
+            <div className="opt-row">
+              {(opt.values ?? []).map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  className={cn(
+                    "pick",
+                    selectedOptions[opt.id] === v.value && "on"
+                  )}
+                  onClick={() =>
+                    setSelectedOptions((prev) => ({
+                      ...prev,
+                      [opt.id]: v.value,
+                    }))
+                  }
+                >
+                  {v.value}
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="opt-row">
-            {options.length.values.map((v) => (
-              <button
-                key={v.label}
-                type="button"
-                className={cn(
-                  "pick",
-                  length === v.label && "on",
-                  v.dim && "dim"
-                )}
-                onClick={() => !v.dim && setLength(v.label)}
-              >
-                {v.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* WRAP COLOUR */}
-        <div className="opt">
-          <div className="head">
-            <span className="lbl">Wrap colour</span>
-            <span className="val">{wrapName}</span>
-          </div>
-          <div className="opt-row swatches">
-            {options.wrap.values.map((v) => (
-              <button
-                key={v.value}
-                type="button"
-                className={cn("csw", wrap === v.value && "on")}
-                data-val={v.value}
-                onClick={() => setWrap(v.value)}
-              >
-                <span className="dot" style={{ background: v.color }} />
-                <span className="name">{v.name}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* REEL SEAT */}
-        <div className="opt">
-          <div className="head">
-            <span className="lbl">Reel seat</span>
-            <span className="val">{seat}</span>
-          </div>
-          <div className="opt-row">
-            {options.seat.values.map((v) => (
-              <button
-                key={v.label}
-                type="button"
-                className={cn(
-                  "pick",
-                  seat === v.label && "on",
-                  v.dim && "dim"
-                )}
-                onClick={() => !v.dim && setSeat(v.label)}
-              >
-                {v.label}
-              </button>
-            ))}
-          </div>
-        </div>
+        ))}
 
         {/* BUY */}
         <div className="buy">
@@ -194,16 +200,23 @@ export function ProductDetail(props: ProductDetailProps) {
               +
             </button>
           </div>
-          <button className="add" type="button">
-            <span>Add to bench</span>
-            <span className="price-mini">€{price * qty}</span>
+          <button
+            className="add"
+            type="button"
+            onClick={handleAddToCart}
+            disabled={adding || !selectedVariant}
+          >
+            <span>{adding ? "Adding…" : "Add to bench"}</span>
+            <span className="price-mini">{totalFormatted}</span>
           </button>
         </div>
 
-        <div className="bench-note">
-          <span className="mark">From the bench</span>
-          <div>{benchNote}</div>
-        </div>
+        {metaRecord?.bench_note && (
+          <div className="bench-note">
+            <span className="mark">From the bench</span>
+            <div>{metaRecord.bench_note}</div>
+          </div>
+        )}
       </div>
     </div>
   );

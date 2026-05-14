@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HttpTypes } from "@medusajs/types";
 
 import {
   ActiveTags,
@@ -7,112 +8,54 @@ import {
 } from "@/components/category-filters";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
+import { listProducts } from "@/lib/data/products";
+import { getCheapestProductPrice } from "@/lib/prices";
 
-type ProductCard = {
-  handle: string;
-  label: string;
-  name: string;
-  price: string;
-  cat: string;
-  swatches: string[];
-  tag?: { label: string; variant?: "accent" };
-};
+function extractSwatchColors(product: HttpTypes.StoreProduct): string[] {
+  if (!product.options) return [];
+  for (const opt of product.options) {
+    const title = opt.title?.toLowerCase() ?? "";
+    if (title.includes("color") || title.includes("colour") || title.includes("wrap")) {
+      return (opt.values ?? [])
+        .map((v) => v.value)
+        .filter((v) => v.startsWith("#"));
+    }
+  }
+  return [];
+}
 
-const RODS: ProductCard[] = [
-  {
-    handle: "saulrieta-spinings",
-    label: "SAULRIETA · 9' 5wt",
-    name: "Saulrieta Spinings",
-    price: "€189",
-    cat: "Fly rod · 9' · 5wt · Medium",
-    swatches: ["#a06438", "#0c1a26", "#6a7b89"],
-    tag: { label: "New", variant: "accent" },
-  },
-  {
-    handle: "klusais-metamais",
-    label: "KLUSAIS METAMAIS · 7'6\"",
-    name: "Klusais Metamais",
-    price: "€92",
-    cat: "Spin · 7'6\" · 4-piece travel",
-    swatches: ["#0c1a26", "#5a6f4a"],
-  },
-  {
-    handle: "veja-stiegra",
-    label: "VĒJA STIEGRA · 8'6\" 4wt",
-    name: "Vēja Stiegra",
-    price: "€164",
-    cat: "Fly rod · 8'6\" · Slow",
-    swatches: ["#a06438", "#e4dccb"],
-  },
-  {
-    handle: "meza-bambuks",
-    label: "MEŽA BAMBUKS · 7' 3wt",
-    name: "Meža Bambuks",
-    price: "€240",
-    cat: "Split-cane · 7' · Slow",
-    swatches: ["#a06438", "#c08949"],
-    tag: { label: "Last batch" },
-  },
-  {
-    handle: "lica-spinings",
-    label: "LĪČA SPININGS · 9' 6wt",
-    name: "Līča Spinings",
-    price: "€175",
-    cat: "Fly rod · 9' · Medium-fast",
-    swatches: ["#5a6f4a", "#0c1a26"],
-  },
-  {
-    handle: "vienigais",
-    label: "VIENĪGAIS · MTO",
-    name: "Vienīgais",
-    price: "from €420",
-    cat: "Custom build · 6 wks · Tonkin",
-    swatches: ["#a06438", "#0c1a26", "#5a6f4a", "#6a7b89"],
-    tag: { label: "Custom", variant: "accent" },
-  },
-  {
-    handle: "virsudens",
-    label: "VIRSŪDENS · 8' 4wt",
-    name: "Virsūdens",
-    price: "€155",
-    cat: "Fly rod · 8' · Medium",
-    swatches: ["#5a6f4a", "#a06438", "#e4dccb"],
-  },
-  {
-    handle: "purvs-glass",
-    label: "PURVS GLASS · 8'6\" 5wt",
-    name: "Purvs Glass",
-    price: "€132",
-    cat: "Fiberglass · 8'6\" · Slow",
-    swatches: ["#5a6f4a", "#a06438"],
-  },
-  {
-    handle: "dzilbene",
-    label: "DZILBENE · 9'6\" 7wt",
-    name: "Dzilbene",
-    price: "€198",
-    cat: "Fly rod · 9'6\" · Pike & sea",
-    swatches: ["#0c1a26", "#6a7b89"],
-  },
-];
+export const dynamic = "force-dynamic";
 
-export default function CategoryPage() {
+export default async function CategoryPage() {
+  let products: HttpTypes.StoreProduct[] = [];
+  let count = 0;
+
+  try {
+    const result = await listProducts({ limit: 20 });
+    products = result.products;
+    count = result.count;
+  } catch {
+    // Medusa backend unavailable
+  }
+
   return (
     <>
       <Header solid />
-      <main className="shop" data-screen-label="Category — Rods">
+      <main className="shop" data-screen-label="Category — Products">
         <div className="crumb">
           <Link href="/">Dabasberns</Link>
           <span className="sep">/</span>
           <Link href="#">Shop</Link>
           <span className="sep">/</span>
-          <span className="now">Rods</span>
+          <span className="now">All products</span>
         </div>
 
         <header className="shop-head">
           <div>
-            <span className="eyebrow">Cat. 01 · 14 in stock</span>
-            <h1>Rods</h1>
+            <span className="eyebrow">
+              {count} {count === 1 ? "product" : "products"}
+            </span>
+            <h1>Products</h1>
           </div>
           <p className="lede">
             Split-cane, fiberglass and graphite — each one wrapped, tuned and
@@ -129,37 +72,72 @@ export default function CategoryPage() {
             <ActiveTags />
 
             <div className="pgrid">
-              {RODS.map((p) => (
-                <Link
-                  key={p.handle}
-                  className="product"
-                  href={`/products/${p.handle}`}
-                >
-                  <div className="frame">
-                    <div className="ph" />
-                    {p.tag && (
-                      <span
-                        className={
-                          p.tag.variant === "accent" ? "tag accent" : "tag"
-                        }
-                      >
-                        {p.tag.label}
+              {products.map((p) => {
+                const price = getCheapestProductPrice(p);
+                const tag = (p.metadata as Record<string, string> | null)?.tag;
+                const tagVariant = (
+                  p.metadata as Record<string, string> | null
+                )?.tag_variant;
+                const swatches = extractSwatchColors(p);
+
+                return (
+                  <Link
+                    key={p.id}
+                    className="product"
+                    href={`/products/${p.handle}`}
+                  >
+                    <div className="frame">
+                      {p.thumbnail ? (
+                        <img
+                          src={p.thumbnail}
+                          alt={p.title}
+                          className="ph"
+                          style={{
+                            objectFit: "cover",
+                            width: "100%",
+                            height: "100%",
+                          }}
+                        />
+                      ) : (
+                        <div className="ph" />
+                      )}
+                      {tag && (
+                        <span
+                          className={
+                            tagVariant === "accent" ? "tag accent" : "tag"
+                          }
+                        >
+                          {tag}
+                        </span>
+                      )}
+                      <span className="ph-label">
+                        {(p.subtitle ?? p.title ?? "").toUpperCase()}
                       </span>
+                    </div>
+                    <div className="meta">
+                      <span className="name">{p.title}</span>
+                      <span className="price">{price?.formatted ?? ""}</span>
+                    </div>
+                    <span className="cat">
+                      {p.collection?.title ??
+                        p.type?.value ??
+                        p.categories?.[0]?.name ??
+                        ""}
+                    </span>
+                    {swatches.length > 0 && (
+                      <div className="swatches">
+                        {swatches.map((c, i) => (
+                          <span
+                            key={i}
+                            className="d"
+                            style={{ background: c }}
+                          />
+                        ))}
+                      </div>
                     )}
-                    <span className="ph-label">{p.label}</span>
-                  </div>
-                  <div className="meta">
-                    <span className="name">{p.name}</span>
-                    <span className="price">{p.price}</span>
-                  </div>
-                  <span className="cat">{p.cat}</span>
-                  <div className="swatches">
-                    {p.swatches.map((c, i) => (
-                      <span key={i} className="d" style={{ background: c }} />
-                    ))}
-                  </div>
-                </Link>
-              ))}
+                  </Link>
+                );
+              })}
             </div>
 
             <nav className="pager" aria-label="Pagination">

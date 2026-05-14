@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { useCartUi } from "@/components/cart-panel";
+import { useCart } from "@/components/cart-provider";
 import { useMobileMenu } from "@/components/mobile-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { siteConfig } from "@/config/site";
@@ -19,6 +20,7 @@ function isNavActive(pathname: string, href: string) {
 export function Header({ solid = false }: { solid?: boolean }) {
   const [scrolled, setScrolled] = useState(false);
   const { open: openCart } = useCartUi();
+  const { itemCount } = useCart();
   const { open: openMenu } = useMobileMenu();
   const pathname = usePathname();
 
@@ -163,7 +165,9 @@ export function Header({ solid = false }: { solid?: boolean }) {
             <path d="M5 7h14l-1.4 11a2 2 0 0 1-2 1.8H8.4a2 2 0 0 1-2-1.8L5 7z" />
             <path d="M9 7V5.5a3 3 0 0 1 6 0V7" />
           </svg>
-          <span className="badge">{siteConfig.cart.count}</span>
+          {itemCount > 0 && (
+            <span className="badge">{itemCount}</span>
+          )}
         </button>
       </div>
     </nav>
